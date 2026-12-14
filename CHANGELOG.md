@@ -3,6 +3,7 @@
 ## 9.11.0 (unreleased)
 
 * The axe runner no longer reports `bgImageBehind` for off-screen text that sits on an opaque background colour. When the text was outside the viewport, the runner looked for any `img`, `video` or `canvas` whose box covered the text in the text's containers, even ones outside an opaque panel that paints over the media. It now stops at the first opaque background layer, as the on-screen check already did. `bgDetectVersion` is now `geom-2`.
+* The axe runner no longer reports `bgImageBehind` for a `no-repeat` `url()` background that is drawn away from the text, such as a corner graphic on a tall section or a list item's bullet image in its padding. Before checking, it loads the size of each single-layer `url()` background on the needs-review contrast text and its containers (up to 2 seconds), works out where the image is drawn from `background-size`, `-position`, `-repeat` and `-origin`, and compares that with the text's content box. A background it can't place (size not loaded, `cover`, `contain`, `calc()` positions, `fixed` attachment or several layers) still counts as behind the text.
 * Colour-contrast incompletes with `bgImageBehind` now record `runnerExtras.bgImageSource`: `ancestor` for a `url()` background on the text or a container, `stack` for media found by hit-testing on screen, and `geometry` for media found by the off-screen box check, the least certain of the three.
 
 ## 9.10.0 (2026-11-06)
