@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.11.0 (unreleased)
+
+* The axe runner no longer reports `bgImageBehind` for off-screen text that sits on an opaque background colour. When the text was outside the viewport, the runner looked for any `img`, `video` or `canvas` whose box covered the text in the text's containers, even ones outside an opaque panel that paints over the media. It now stops at the first opaque background layer, as the on-screen check already did. `bgDetectVersion` is now `geom-2`.
+* Colour-contrast incompletes with `bgImageBehind` now record `runnerExtras.bgImageSource`: `ancestor` for a `url()` background on the text or a container, `stack` for media found by hit-testing on screen, and `geometry` for media found by the off-screen box check, the least certain of the three.
+
 ## 9.10.0 (2026-11-06)
 
 * Add an opt-in `includePasses` option. With it set, the axe runner also reports each passing node as a result typed `pass` (`typeCode` `4`), after the violations and incompletes. Passes never go through the error/warning/notice level logic, no type entry in `ignore` drops one, and the CLI's `--level` and `threshold` never count one. Off by default, so existing callers see no change. Passes are large: a pass carries its element's full HTML as `context`, so a page-level pass carries the whole page; see the pass context options below to shorten them.

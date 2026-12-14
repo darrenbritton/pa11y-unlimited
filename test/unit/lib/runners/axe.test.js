@@ -1225,7 +1225,7 @@ describe('lib/runners/axe', function() {
 			const el = fakeEl({tagName: 'H3',
 				parentElement: global.window.document.documentElement});
 			const extras = await detect(el);
-			assert.strictEqual(extras.bgDetectVersion, 'geom-1');
+			assert.strictEqual(extras.bgDetectVersion, 'geom-2');
 		});
 
 		it('flags a stacked <video> that has not decoded a frame (bgMediaReady false)', async function() {
@@ -1273,7 +1273,91 @@ describe('lib/runners/axe', function() {
 				parentElement: solid});
 			const extras = await detect(el);
 			assert.isUndefined(extras.bgImageBehind);
-			assert.strictEqual(extras.bgDetectVersion, 'geom-1');
+			assert.strictEqual(extras.bgDetectVersion, 'geom-2');
+		});
+
+		it('ignores a covering <img> below the fold that sits outside an opaque panel behind the text', async function() {
+			const img = fakeEl({
+				tagName: 'IMG',
+				complete: true,
+				naturalWidth: 800,
+				rect: {x: 0,
+					y: 0,
+					width: 2000,
+					height: 9000}
+			});
+			const page = fakeEl({parentElement: global.window.document.body,
+				media: [img]});
+			const panel = fakeEl({parentElement: page,
+				style: {backgroundColor: 'rgb(255, 255, 255)'}});
+			const el = fakeEl({tagName: 'P',
+				parentElement: panel,
+				rect: {x: 450,
+					y: 4000,
+					width: 978,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isUndefined(extras.bgImageBehind);
+			assert.isUndefined(extras.bgImageSource);
+		});
+
+		it('ignores covering media below the fold when the text paints its own opaque background', async function() {
+			const img = fakeEl({tagName: 'IMG',
+				complete: true,
+				naturalWidth: 800,
+				rect: {x: 0,
+					y: 0,
+					width: 2000,
+					height: 9000}});
+			const card = fakeEl({parentElement: global.window.document.body,
+				media: [img]});
+			const el = fakeEl({tagName: 'P',
+				parentElement: card,
+				style: {backgroundColor: 'rgb(255, 255, 255)'},
+				rect: {x: 100,
+					y: 5000,
+					width: 200,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isUndefined(extras.bgImageBehind);
+		});
+
+		it('still flags a covering <img> below the fold inside the opaque panel', async function() {
+			const img = fakeEl({tagName: 'IMG',
+				complete: true,
+				naturalWidth: 800,
+				rect: {x: 0,
+					y: 0,
+					width: 2000,
+					height: 9000}});
+			const panel = fakeEl({parentElement: global.window.document.body,
+				media: [img],
+				style: {backgroundColor: 'rgb(255, 255, 255)'}});
+			const el = fakeEl({tagName: 'P',
+				parentElement: panel,
+				rect: {x: 100,
+					y: 5000,
+					width: 200,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isTrue(extras.bgImageBehind);
+			assert.strictEqual(extras.bgImageSource, 'geometry');
+		});
+
+		it('reports which probe found the image behind the text', async function() {
+			const urlAncestor = fakeEl({
+				parentElement: global.window.document.documentElement,
+				style: {backgroundImage: 'url(hero.png)'}
+			});
+			const el = fakeEl({tagName: 'H3',
+				parentElement: urlAncestor});
+			const fromAncestor = await detect(el);
+			const video = fakeEl({tagName: 'VIDEO',
+				readyState: 4});
+			const plain = fakeEl({tagName: 'H3',
+				parentElement: global.window.document.documentElement});
+			const fromStack = await detect(plain, {elementsFromPoint: [video]});
+			assert.deepEqual([fromAncestor.bgImageSource, fromStack.bgImageSource], ['ancestor', 'stack']);
 		});
 
 		it('detects a covering <img> below the fold via geometry and reports it loaded', async function() {
