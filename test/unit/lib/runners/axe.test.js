@@ -1361,22 +1361,31 @@ describe('lib/runners/axe', function() {
 		});
 
 		describe('no-repeat background images', function() {
-			function fakeImageSizes(sizes) {
+			function fakeImageSizes(sizes, svgSources = {}) {
+				global.window.fetch = url => {
+					if (svgSources[url] instanceof Error) {
+						return Promise.reject(svgSources[url]);
+					}
+					const size = sizes[url] || [0, 0];
+					const source = svgSources[url] ||
+						`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}"></svg>`;
+					return Promise.resolve({text: () => Promise.resolve(source)});
+				};
 				global.window.Image = function() {
 					Object.defineProperty(this, 'src', {
 						set: url => {
 							const size = sizes[url];
 							this.naturalWidth = size ? size[0] : 0;
 							this.naturalHeight = size ? size[1] : 0;
+							Promise.resolve().then(() => this.onload());
 						},
 						get: () => ''
 					});
-					this.decode = () => Promise.resolve();
 				};
 			}
 
-			const cornerSection = (extraStyle = {}) => fakeEl({
-				parentElement: global.window.document.body,
+			const cornerSection = (extraStyle = {}, parentElement = global.window.document.body) => fakeEl({
+				parentElement,
 				rect: {x: 0,
 					y: 0,
 					width: 1920,
@@ -1517,7 +1526,101 @@ describe('lib/runners/axe', function() {
 				const repeated = await detect(textIn(cornerSection({backgroundRepeat: 'repeat'})));
 				const covered = await detect(textIn(cornerSection({backgroundSize: 'cover'})));
 				const fixed = await detect(textIn(cornerSection({backgroundAttachment: 'fixed'})));
-				assert.deepEqual([repeated.bgImageBehind, covered.bgImageBehind, fixed.bgImageBehind], [true, true, true]);
+				const local = await detect(textIn(cornerSection({backgroundAttachment: 'local'})));
+				assert.deepEqual(
+					[repeated.bgImageBehind, covered.bgImageBehind, fixed.bgImageBehind, local.bgImageBehind],
+					[true, true, true, true]
+				);
+			});
+
+			it('counts an SVG without its own width and height as drawn everywhere', async function() {
+				fakeImageSizes({'corner.svg': [150, 150]}, {
+					'corner.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-width="2"></svg>'
+				});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection(),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('counts an image reporting the SVG stand-in size as drawn everywhere when it cannot be read', async function() {
+				fakeImageSizes({'corner.png': [300, 150]}, {'corner.png': new Error('blocked by CORS')});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundImage: 'url("corner.png")'}),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('trusts a raster image that reports the stand-in size', async function() {
+				fakeImageSizes({'corner.png': [300, 150]}, {'corner.png': 'PNG bytes'});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundImage: 'url("corner.png")'}),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isUndefined(extras.bgImageBehind);
+			});
+
+			it('counts a body background as drawn everywhere, since it paints the canvas', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				styleMap.set(global.window.document.body, fakeStyle({backgroundImage: 'url("corner.svg")',
+					backgroundRepeat: 'no-repeat',
+					backgroundPosition: '0px 0px',
+					backgroundSize: 'auto'}));
+				const el = fakeEl({tagName: 'P',
+					parentElement: global.window.document.body,
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('counts the image as drawn everywhere inside a transformed container', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const scaled = fakeEl({parentElement: global.window.document.body,
+					style: {transform: 'matrix(2, 0, 0, 2, 0, 0)'}});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({}, scaled),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('checks where overflowing text is drawn, not only its box', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				global.window.document.createRange = () => ({
+					selectNodeContents() {},
+					getBoundingClientRect: () => ({left: 450,
+						top: 500,
+						right: 1428,
+						bottom: 660,
+						width: 978,
+						height: 160})
+				});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundPosition: '0px 600px'}),
+					rect: {x: 450,
+						y: 500,
+						width: 978,
+						height: 20}});
+				const extras = await detect(el);
+				delete global.window.document.createRange;
+				assert.isTrue(extras.bgImageBehind);
 			});
 		});
 
