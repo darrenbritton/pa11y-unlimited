@@ -1,0 +1,28 @@
+test/unit/lib/runners/axe.test.js
+  s_7ec074e7ab776b::t_78decfcfed78f1 1380
+  s_7ec074e7ab776b::t_fa6a99c28e764e 1364-1373,1387-1388,1529-1608,1610,1612,1614-1615,1617,1619-1623
+  s_7ec074e7ab776b::t_b36fd0d7760dd5 1609,1611,1613,1616,1618
+lib/runners/axe.js
+  s_7ec074e7ab776b::t_a81142a37a2b63 105-106,108-109,113
+  s_7ec074e7ab776b::t_105e660f6aac69 62,67
+  s_7ec074e7ab776b::t_78decfcfed78f1 57-61,63-66,68-71,89,107,140,152-157,399
+  s_7ec074e7ab776b::t_9c0107cdd962c0 90-104,110-112,114-124,158-162,178-179,188-189,192-199,561,564,568-580
+CHANGELOG.md
+  s_7ec074e7ab776b::t_2ca2aeb06e5d46 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "722840e357da50d2a72becb1a53a14d44a2b9b90",
+  "prompts": {},
+  "sessions": {
+    "s_7ec074e7ab776b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "406d8cdd-98ef-4aae-9e43-2a41680259ba",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rebecca Dillon <rebecca.dillon@devally.eu>"
+    }
+  }
+}
