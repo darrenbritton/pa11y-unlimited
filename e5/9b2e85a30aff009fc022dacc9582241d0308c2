@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_7ec074e7ab776b::t_e6b33d927cb85d 3-7
+test/unit/lib/runners/axe.test.js
+  s_7ec074e7ab776b::t_ce898e905d3535 1228,1276-1360
+lib/runners/axe.js
+  s_7ec074e7ab776b::t_610c3d489e0edd 203,300,337-339,345-348,403-404,406-408,420,441-442,446,598
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e59b2e85a30aff009fc022dacc9582241d0308c2",
+  "prompts": {},
+  "sessions": {
+    "s_7ec074e7ab776b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "406d8cdd-98ef-4aae-9e43-2a41680259ba",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rebecca Dillon <rebecca.dillon@devally.eu>"
+    }
+  }
+}
