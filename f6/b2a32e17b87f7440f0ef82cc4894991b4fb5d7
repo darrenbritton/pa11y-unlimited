@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_c213fb072941c9::t_afd45df9c0278c 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f6b2a32e17b87f7440f0ef82cc4894991b4fb5d7",
+  "prompts": {},
+  "sessions": {
+    "s_c213fb072941c9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0204e26-532e-4d28-b923-c56dbfe120ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rebecca Dillon <rebecca.dillon@devally.eu>"
+    }
+  }
+}
