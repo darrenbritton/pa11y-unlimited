@@ -1159,6 +1159,16 @@ describe('lib/runners/axe', function() {
 			return el;
 		}
 
+		function coveringImg() {
+			return fakeEl({tagName: 'IMG',
+				complete: true,
+				naturalWidth: 800,
+				rect: {x: 0,
+					y: 0,
+					width: 2000,
+					height: 9000}});
+		}
+
 		async function detect(element, options = {}) {
 			global.window.innerWidth = options.innerWidth || 1000;
 			global.window.innerHeight = options.innerHeight || 800;
@@ -1277,15 +1287,7 @@ describe('lib/runners/axe', function() {
 		});
 
 		it('ignores a covering <img> below the fold that sits outside an opaque panel behind the text', async function() {
-			const img = fakeEl({
-				tagName: 'IMG',
-				complete: true,
-				naturalWidth: 800,
-				rect: {x: 0,
-					y: 0,
-					width: 2000,
-					height: 9000}
-			});
+			const img = coveringImg();
 			const page = fakeEl({parentElement: global.window.document.body,
 				media: [img]});
 			const panel = fakeEl({parentElement: page,
@@ -1302,13 +1304,7 @@ describe('lib/runners/axe', function() {
 		});
 
 		it('ignores covering media below the fold when the text paints its own opaque background', async function() {
-			const img = fakeEl({tagName: 'IMG',
-				complete: true,
-				naturalWidth: 800,
-				rect: {x: 0,
-					y: 0,
-					width: 2000,
-					height: 9000}});
+			const img = coveringImg();
 			const card = fakeEl({parentElement: global.window.document.body,
 				media: [img]});
 			const el = fakeEl({tagName: 'P',
@@ -1323,13 +1319,7 @@ describe('lib/runners/axe', function() {
 		});
 
 		it('still flags a covering <img> below the fold inside the opaque panel', async function() {
-			const img = fakeEl({tagName: 'IMG',
-				complete: true,
-				naturalWidth: 800,
-				rect: {x: 0,
-					y: 0,
-					width: 2000,
-					height: 9000}});
+			const img = coveringImg();
 			const panel = fakeEl({parentElement: global.window.document.body,
 				media: [img],
 				style: {backgroundColor: 'rgb(255, 255, 255)'}});
@@ -1461,13 +1451,7 @@ describe('lib/runners/axe', function() {
 
 			it('still occludes with the colour of a layer whose image is drawn elsewhere', async function() {
 				fakeImageSizes({'corner.svg': [494, 494]});
-				const img = fakeEl({tagName: 'IMG',
-					complete: true,
-					naturalWidth: 800,
-					rect: {x: 0,
-						y: 0,
-						width: 2000,
-						height: 9000}});
+				const img = coveringImg();
 				const page = fakeEl({parentElement: global.window.document.body,
 					media: [img]});
 				const panel = fakeEl({parentElement: page,
@@ -1619,7 +1603,6 @@ describe('lib/runners/axe', function() {
 						width: 978,
 						height: 20}});
 				const extras = await detect(el);
-				delete global.window.document.createRange;
 				assert.isTrue(extras.bgImageBehind);
 			});
 		});
