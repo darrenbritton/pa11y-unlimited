@@ -1159,6 +1159,16 @@ describe('lib/runners/axe', function() {
 			return el;
 		}
 
+		function coveringImg() {
+			return fakeEl({tagName: 'IMG',
+				complete: true,
+				naturalWidth: 800,
+				rect: {x: 0,
+					y: 0,
+					width: 2000,
+					height: 9000}});
+		}
+
 		async function detect(element, options = {}) {
 			global.window.innerWidth = options.innerWidth || 1000;
 			global.window.innerHeight = options.innerHeight || 800;
@@ -1225,7 +1235,7 @@ describe('lib/runners/axe', function() {
 			const el = fakeEl({tagName: 'H3',
 				parentElement: global.window.document.documentElement});
 			const extras = await detect(el);
-			assert.strictEqual(extras.bgDetectVersion, 'geom-1');
+			assert.strictEqual(extras.bgDetectVersion, 'geom-2');
 		});
 
 		it('flags a stacked <video> that has not decoded a frame (bgMediaReady false)', async function() {
@@ -1273,7 +1283,328 @@ describe('lib/runners/axe', function() {
 				parentElement: solid});
 			const extras = await detect(el);
 			assert.isUndefined(extras.bgImageBehind);
-			assert.strictEqual(extras.bgDetectVersion, 'geom-1');
+			assert.strictEqual(extras.bgDetectVersion, 'geom-2');
+		});
+
+		it('ignores a covering <img> below the fold that sits outside an opaque panel behind the text', async function() {
+			const img = coveringImg();
+			const page = fakeEl({parentElement: global.window.document.body,
+				media: [img]});
+			const panel = fakeEl({parentElement: page,
+				style: {backgroundColor: 'rgb(255, 255, 255)'}});
+			const el = fakeEl({tagName: 'P',
+				parentElement: panel,
+				rect: {x: 450,
+					y: 4000,
+					width: 978,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isUndefined(extras.bgImageBehind);
+			assert.isUndefined(extras.bgImageSource);
+		});
+
+		it('ignores covering media below the fold when the text paints its own opaque background', async function() {
+			const img = coveringImg();
+			const card = fakeEl({parentElement: global.window.document.body,
+				media: [img]});
+			const el = fakeEl({tagName: 'P',
+				parentElement: card,
+				style: {backgroundColor: 'rgb(255, 255, 255)'},
+				rect: {x: 100,
+					y: 5000,
+					width: 200,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isUndefined(extras.bgImageBehind);
+		});
+
+		it('still flags a covering <img> below the fold inside the opaque panel', async function() {
+			const img = coveringImg();
+			const panel = fakeEl({parentElement: global.window.document.body,
+				media: [img],
+				style: {backgroundColor: 'rgb(255, 255, 255)'}});
+			const el = fakeEl({tagName: 'P',
+				parentElement: panel,
+				rect: {x: 100,
+					y: 5000,
+					width: 200,
+					height: 20}});
+			const extras = await detect(el);
+			assert.isTrue(extras.bgImageBehind);
+			assert.strictEqual(extras.bgImageSource, 'geometry');
+		});
+
+		it('reports which probe found the image behind the text', async function() {
+			const urlAncestor = fakeEl({
+				parentElement: global.window.document.documentElement,
+				style: {backgroundImage: 'url(hero.png)'}
+			});
+			const el = fakeEl({tagName: 'H3',
+				parentElement: urlAncestor});
+			const fromAncestor = await detect(el);
+			const video = fakeEl({tagName: 'VIDEO',
+				readyState: 4});
+			const plain = fakeEl({tagName: 'H3',
+				parentElement: global.window.document.documentElement});
+			const fromStack = await detect(plain, {elementsFromPoint: [video]});
+			assert.deepEqual([fromAncestor.bgImageSource, fromStack.bgImageSource], ['ancestor', 'stack']);
+		});
+
+		describe('no-repeat background images', function() {
+			function fakeImageSizes(sizes, svgSources = {}) {
+				global.window.fetch = url => {
+					if (svgSources[url] instanceof Error) {
+						return Promise.reject(svgSources[url]);
+					}
+					const size = sizes[url] || [0, 0];
+					const source = svgSources[url] ||
+						`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}"></svg>`;
+					return Promise.resolve({text: () => Promise.resolve(source)});
+				};
+				global.window.Image = function() {
+					Object.defineProperty(this, 'src', {
+						set: url => {
+							const size = sizes[url];
+							this.naturalWidth = size ? size[0] : 0;
+							this.naturalHeight = size ? size[1] : 0;
+							Promise.resolve().then(() => this.onload());
+						},
+						get: () => ''
+					});
+				};
+			}
+
+			const cornerSection = (extraStyle = {}, parentElement = global.window.document.body) => fakeEl({
+				parentElement,
+				rect: {x: 0,
+					y: 0,
+					width: 1920,
+					height: 18000},
+				style: Object.assign({backgroundImage: 'url("corner.svg")',
+					backgroundRepeat: 'no-repeat',
+					backgroundPosition: '0px 0px',
+					backgroundSize: 'auto'}, extraStyle)
+			});
+
+			it('ignores a corner image on a tall section when the text is drawn far from it', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection(),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isUndefined(extras.bgImageBehind);
+				assert.isUndefined(extras.bgImageSource);
+			});
+
+			it('still flags the corner image where it is drawn behind the text', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection(),
+					rect: {x: 450,
+						y: 120,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+				assert.strictEqual(extras.bgImageSource, 'ancestor');
+			});
+
+			it('places the image by percentage position and explicit size', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const section = cornerSection({backgroundPosition: '100% 100%',
+					backgroundSize: '200px 100px'});
+				const nearTop = fakeEl({tagName: 'P',
+					parentElement: section,
+					rect: {x: 1800,
+						y: 100,
+						width: 100,
+						height: 50}});
+				const nearBottomRight = fakeEl({tagName: 'P',
+					parentElement: section,
+					rect: {x: 1800,
+						y: 17950,
+						width: 100,
+						height: 30}});
+				const flags = [(await detect(nearTop)).bgImageBehind, (await detect(nearBottomRight)).bgImageBehind];
+				assert.deepEqual(flags, [undefined, true]);
+			});
+
+			it('ignores a list bullet image drawn in the padding beside the text', async function() {
+				fakeImageSizes({'tick.svg': [16, 16]});
+				const el = fakeEl({tagName: 'LI',
+					parentElement: global.window.document.body,
+					rect: {x: 1064,
+						y: 444,
+						width: 716,
+						height: 50},
+					style: {backgroundImage: 'url("tick.svg")',
+						backgroundRepeat: 'no-repeat',
+						backgroundPosition: '0px 4px',
+						backgroundSize: 'auto',
+						paddingLeft: '28px'}});
+				const extras = await detect(el);
+				assert.isUndefined(extras.bgImageBehind);
+			});
+
+			it('still occludes with the colour of a layer whose image is drawn elsewhere', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const img = coveringImg();
+				const page = fakeEl({parentElement: global.window.document.body,
+					media: [img]});
+				const panel = fakeEl({parentElement: page,
+					rect: {x: 0,
+						y: 0,
+						width: 1920,
+						height: 9000},
+					style: {backgroundImage: 'url("corner.svg")',
+						backgroundRepeat: 'no-repeat',
+						backgroundPosition: '0px 0px',
+						backgroundSize: 'auto',
+						backgroundColor: 'rgb(255, 255, 255)'}});
+				const el = fakeEl({tagName: 'P',
+					parentElement: panel,
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 20}});
+				const extras = await detect(el);
+				assert.isUndefined(extras.bgImageBehind);
+			});
+
+			it('ignores a corner image found through the paint stack when the point is far from it', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const section = cornerSection();
+				const el = fakeEl({tagName: 'P',
+					parentElement: section,
+					rect: {x: 450,
+						y: 600,
+						width: 400,
+						height: 30}});
+				const extras = await detect(el, {elementsFromPoint: [el, section]});
+				assert.isUndefined(extras.bgImageBehind);
+			});
+
+			it('counts the image as drawn everywhere when its size cannot be loaded', async function() {
+				fakeImageSizes({});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection(),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('counts the image as drawn everywhere when it repeats or covers the box', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const textIn = parentElement => fakeEl({tagName: 'P',
+					parentElement,
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const repeated = await detect(textIn(cornerSection({backgroundRepeat: 'repeat'})));
+				const covered = await detect(textIn(cornerSection({backgroundSize: 'cover'})));
+				const fixed = await detect(textIn(cornerSection({backgroundAttachment: 'fixed'})));
+				const local = await detect(textIn(cornerSection({backgroundAttachment: 'local'})));
+				assert.deepEqual(
+					[repeated.bgImageBehind, covered.bgImageBehind, fixed.bgImageBehind, local.bgImageBehind],
+					[true, true, true, true]
+				);
+			});
+
+			it('counts an SVG without its own width and height as drawn everywhere', async function() {
+				fakeImageSizes({'corner.svg': [150, 150]}, {
+					'corner.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-width="2"></svg>'
+				});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection(),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('counts an image reporting the SVG stand-in size as drawn everywhere when it cannot be read', async function() {
+				fakeImageSizes({'corner.png': [300, 150]}, {'corner.png': new Error('blocked by CORS')});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundImage: 'url("corner.png")'}),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('trusts a raster image that reports the stand-in size', async function() {
+				fakeImageSizes({'corner.png': [300, 150]}, {'corner.png': 'PNG bytes'});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundImage: 'url("corner.png")'}),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isUndefined(extras.bgImageBehind);
+			});
+
+			it('counts a body background as drawn everywhere, since it paints the canvas', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				styleMap.set(global.window.document.body, fakeStyle({backgroundImage: 'url("corner.svg")',
+					backgroundRepeat: 'no-repeat',
+					backgroundPosition: '0px 0px',
+					backgroundSize: 'auto'}));
+				const el = fakeEl({tagName: 'P',
+					parentElement: global.window.document.body,
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('counts the image as drawn everywhere inside a transformed container', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				const scaled = fakeEl({parentElement: global.window.document.body,
+					style: {transform: 'matrix(2, 0, 0, 2, 0, 0)'}});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({}, scaled),
+					rect: {x: 450,
+						y: 4000,
+						width: 978,
+						height: 50}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
+
+			it('checks where overflowing text is drawn, not only its box', async function() {
+				fakeImageSizes({'corner.svg': [494, 494]});
+				global.window.document.createRange = () => ({
+					selectNodeContents() {},
+					getBoundingClientRect: () => ({left: 450,
+						top: 500,
+						right: 1428,
+						bottom: 660,
+						width: 978,
+						height: 160})
+				});
+				const el = fakeEl({tagName: 'P',
+					parentElement: cornerSection({backgroundPosition: '0px 600px'}),
+					rect: {x: 450,
+						y: 500,
+						width: 978,
+						height: 20}});
+				const extras = await detect(el);
+				assert.isTrue(extras.bgImageBehind);
+			});
 		});
 
 		it('detects a covering <img> below the fold via geometry and reports it loaded', async function() {
