@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.12.0 (2026-12-21)
+
+* Colour-contrast issues from the axe runner now carry the measurement axe made, in `runnerExtras.colorContrast`: `fgColor` and `bgColor` (as axe reports them, lowercase `#rrggbb`), `contrastRatio` (the measured ratio, which axe truncates to two decimals and reports as `0` when it could not work one out) and `requiredRatio` (axe's `expectedContrastRatio` as a number, so `"4.5:1"` becomes `4.5` and `"7:1"` becomes `7`). It is added to `color-contrast` and `color-contrast-enhanced` violations and incompletes, read from the node's check of the same id. A value axe did not report is left out, never set to `null`, and an issue with none of the four gets no `colorContrast` at all; a `requiredRatio` that does not parse whole is left out. Passes (`includePasses`) and every other rule are unchanged, as are the needs-review fields (`axeData`, `cssFg` and the rest) on incompletes.
+
+### Full diff for `pa11y-unlimited@9.12.0`
+
+* [v9.11.0...v9.12.0](https://github.com/darrenbritton/pa11y-unlimited/compare/v9.11.0...v9.12.0)
+
 ## 9.11.0 (2026-12-15)
 
 * The axe runner no longer reports `bgImageBehind` for off-screen text that sits on an opaque background colour. When the text was outside the viewport, the runner looked for any `img`, `video` or `canvas` whose box covered the text in the text's containers, even ones outside an opaque panel that paints over the media. It now stops at the first opaque background layer, as the on-screen check already did. The cost: off screen, it now misses media outside the panel that is stacked above it, which the on-screen check still finds. `bgDetectVersion` is now `geom-2`.

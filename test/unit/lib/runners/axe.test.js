@@ -1079,6 +1079,226 @@ describe('lib/runners/axe', function() {
 		});
 	});
 
+	describe('colorContrast', function() {
+		let element;
+
+		// Check data shaped like axe-core 4.11 reports it for the color-contrast check.
+		const contrastData = overrides => Object.assign({
+			fgColor: '#8a8a8a',
+			bgColor: '#ffffff',
+			contrastRatio: 3.45,
+			fontSize: '12.0pt (16px)',
+			fontWeight: 'normal',
+			messageKey: null,
+			expectedContrastRatio: '4.5:1'
+		}, overrides);
+
+		// One axe rule result whose single node carries the given checks (e.g. {any: [...]}).
+		const ruleResult = (id, checks) => ({
+			id,
+			description: 'd',
+			impact: 'serious',
+			help: 'h',
+			helpUrl: 'u',
+			nodes: [Object.assign({target: ['mock-selector']}, checks)]
+		});
+
+		// A node's checks holding one check with the given id and data.
+		const checkWith = (id, data) => ({
+			any: [{id,
+				data,
+				relatedNodes: []}],
+			all: [],
+			none: []
+		});
+
+		function issuesFor(axeResults, options = {}) {
+			global.window.axe.run = sinon.stub().resolves(Object.assign({
+				violations: [],
+				incomplete: [],
+				passes: []
+			}, axeResults));
+			return runner.run(options, {
+				runnerDetails: {},
+				runnerVersions: {}
+			});
+		}
+
+		async function violationExtras(id, data) {
+			const [issue] = await issuesFor({violations: [ruleResult(id, checkWith(id, data))]});
+			return issue.runnerExtras;
+		}
+
+		beforeEach(function() {
+			element = {
+				getBoundingClientRect: sinon.stub().returns({x: 10,
+					y: 20,
+					width: 100,
+					height: 30})
+			};
+			global.window.document.querySelector = sinon.stub().returns(element);
+			global.window.getComputedStyle = sinon.stub().returns({
+				color: 'rgb(138, 138, 138)',
+				backgroundClip: 'border-box',
+				webkitBackgroundClip: '',
+				backgroundImage: 'none',
+				backgroundColor: 'rgba(0, 0, 0, 0)',
+				getPropertyValue: sinon.stub().returns('')
+			});
+		});
+
+		it('adds the colours and ratios to a color-contrast violation, after the existing keys', async function() {
+			const extras = await violationExtras('color-contrast', contrastData());
+			assert.deepEqual(extras, {
+				description: 'd',
+				impact: 'serious',
+				needsFurtherReview: false,
+				help: 'h',
+				helpUrl: 'u',
+				colorContrast: {
+					fgColor: '#8a8a8a',
+					bgColor: '#ffffff',
+					contrastRatio: 3.45,
+					requiredRatio: 4.5
+				}
+			});
+			assert.deepEqual(Object.keys(extras), [
+				'description',
+				'impact',
+				'needsFurtherReview',
+				'help',
+				'helpUrl',
+				'colorContrast'
+			]);
+		});
+
+		it('reads the required ratio of a color-contrast-enhanced violation', async function() {
+			const extras = await violationExtras('color-contrast-enhanced', contrastData({
+				contrastRatio: 4.6,
+				expectedContrastRatio: '7:1'
+			}));
+			assert.deepEqual(extras.colorContrast, {
+				fgColor: '#8a8a8a',
+				bgColor: '#ffffff',
+				contrastRatio: 4.6,
+				requiredRatio: 7
+			});
+		});
+
+		it('takes a numeric expected ratio as it is', async function() {
+			const extras = await violationExtras('color-contrast', contrastData({expectedContrastRatio: 4.5}));
+			assert.strictEqual(extras.colorContrast.requiredRatio, 4.5);
+		});
+
+		it('parses only strict ratio strings and finite numbers into the required ratio', async function() {
+			for (const expectedContrastRatio of ['abc', '', ':1', '4.5abc', Infinity, null, {ratio: 4.5}]) {
+				const extras = await violationExtras('color-contrast', contrastData({expectedContrastRatio}));
+				assert.deepEqual(extras.colorContrast, {
+					fgColor: '#8a8a8a',
+					bgColor: '#ffffff',
+					contrastRatio: 3.45
+				}, `expectedContrastRatio ${JSON.stringify(expectedContrastRatio)}`);
+			}
+			for (const [expectedContrastRatio, requiredRatio] of [['7', 7], [' 4.5:1 ', 4.5], ['3:1', 3]]) {
+				const extras = await violationExtras('color-contrast', contrastData({expectedContrastRatio}));
+				assert.strictEqual(extras.colorContrast.requiredRatio, requiredRatio, `expectedContrastRatio "${expectedContrastRatio}"`);
+			}
+		});
+
+		it('omits each missing value, never setting it to null', async function() {
+			const withoutBg = contrastData();
+			delete withoutBg.bgColor;
+			const extras = await violationExtras('color-contrast', withoutBg);
+			assert.deepEqual(extras.colorContrast, {
+				fgColor: '#8a8a8a',
+				contrastRatio: 3.45,
+				requiredRatio: 4.5
+			});
+			assert.isFalse('bgColor' in extras.colorContrast);
+
+			const nullFg = await violationExtras('color-contrast', contrastData({fgColor: null}));
+			assert.deepEqual(nullFg.colorContrast, {
+				bgColor: '#ffffff',
+				contrastRatio: 3.45,
+				requiredRatio: 4.5
+			});
+		});
+
+		it('adds no colorContrast without a matching check, check data or any value', async function() {
+			const cases = [
+				ruleResult('color-contrast', checkWith('other-check', contrastData())),
+				ruleResult('color-contrast', checkWith('color-contrast', null)),
+				ruleResult('color-contrast', checkWith('color-contrast', {messageKey: 'bgImage',
+					expectedContrastRatio: 'abc'})),
+				ruleResult('color-contrast', {})
+			];
+			for (const [index, violation] of cases.entries()) {
+				const [issue] = await issuesFor({violations: [violation]});
+				assert.isFalse('colorContrast' in issue.runnerExtras, `case ${index}`);
+			}
+		});
+
+		it('passes a contrast ratio of 0 through unchanged', async function() {
+			const extras = await violationExtras('color-contrast', contrastData({contrastRatio: 0}));
+			assert.strictEqual(extras.colorContrast.contrastRatio, 0);
+		});
+
+		it('adds colorContrast to an incomplete color-contrast node and keeps its needs-review fields', async function() {
+			const data = contrastData({
+				bgColor: null,
+				contrastRatio: 0,
+				messageKey: 'bgImage'
+			});
+			const [issue] = await issuesFor({
+				incomplete: [ruleResult('color-contrast', checkWith('color-contrast', data))]
+			});
+			const {colorContrast, ...needsReviewExtras} = issue.runnerExtras;
+			assert.deepEqual(needsReviewExtras, {
+				description: 'd',
+				impact: 'serious',
+				needsFurtherReview: true,
+				help: 'h',
+				helpUrl: 'u',
+				axeData: data,
+				axeRelatedNodes: [],
+				cssFg: 'rgb(138, 138, 138)',
+				bgClip: 'border-box',
+				bgDetectVersion: 'geom-2',
+				bbox: {x: 10,
+					y: 20,
+					width: 100,
+					height: 30}
+			});
+			assert.deepEqual(colorContrast, {
+				fgColor: '#8a8a8a',
+				contrastRatio: 0,
+				requiredRatio: 4.5
+			});
+		});
+
+		it('adds no colorContrast to a color-contrast pass', async function() {
+			const [pass] = await issuesFor({
+				passes: [ruleResult('color-contrast', checkWith('color-contrast', contrastData({contrastRatio: 7.2})))]
+			}, {includePasses: true});
+			assert.strictEqual(pass.type, 'pass');
+			assert.isFalse('colorContrast' in pass.runnerExtras);
+			assert.deepEqual(pass.runnerExtras.axeChecks.any[0].data, contrastData({contrastRatio: 7.2}));
+		});
+
+		it('adds nothing to issues from other rules, even with contrast-shaped check data', async function() {
+			const [issue] = await issuesFor({
+				violations: [ruleResult('link-in-text-block', checkWith('link-in-text-block', contrastData()))]
+			});
+			assert.deepEqual(issue.runnerExtras, {
+				description: 'd',
+				impact: 'serious',
+				needsFurtherReview: false,
+				help: 'h',
+				helpUrl: 'u'
+			});
+		});
+	});
+
 	describe('lib/runners/axe background detection', function() {
 		let originalWindow;
 		let runner;

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+	<meta charset="utf-8"/>
+	<title>Color contrast values</title>
+
+</head>
+<body>
+
+	<main>
+		<h1>Color contrast values</h1>
+
+		<!-- Fails color-contrast: #8A8A8A on #FFFFFF is about 3.45:1, below 4.5:1 -->
+		<p id="low-contrast" style="color:#8A8A8A;background:#FFFFFF">Low contrast text</p>
+
+		<!-- Passes color-contrast -->
+		<p id="compliant" style="color:#000000;background:#FFFFFF">Compliant text</p>
+	</main>
+
+</body>
+</html>
